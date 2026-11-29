@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grow Tracker</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:system-ui,Arial,sans-serif;background:#0f1a12;color:#fff;padding:2rem 1rem}
+  h1{font-size:2rem;letter-spacing:0.1em;text-align:center}
+  p.sub{text-align:center;opacity:0.6;margin-bottom:2rem}
+  .wrap{max-width:700px;margin:0 auto}
+  .form{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:2rem}
+  input,select{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:none;background:#0f1a12;color:#fff}
+  button{width:100%;padding:13px;border:none;border-radius:8px;background:#7ac98a;color:#000;font-weight:800;cursor:pointer;margin-top:8px}
+  button.small{width:auto;padding:8px 16px;font-size:0.85rem;background:#fff}
+  .card{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:1rem}
+  .card h3{font-size:1.3rem}
+  .card small{opacity:0.6}
+  .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .log{font-size:0.9rem;opacity:0.8;margin-top:10px;line-height:1.5}
+  .water{color:#7ac98a;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌱 GROW TRACKER</h1>
+  <p class="sub">Deine Pflanzen. Dein Wachstum.</p>
+
+  <div class="form">
+    <input id="name" placeholder="Name der Pflanze, z.B. Monstera Mia">
+    <input id="art" placeholder="Art, z.B. Monstera Deliciosa">
+    <button onclick="addPlant()">Pflanze hinzufügen</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<script>
+let plants = JSON.parse(localStorage.getItem('grow') || '[]');
+
+function save(){ localStorage.setItem('grow', JSON.stringify(plants)); render(); }
+
+function addPlant(){
+  let name = document.getElementById('name').value.trim();
+  let art = document.getElementById('art').value.trim();
+  if(!name) return alert('Gib bitte einen Namen ein');
+  plants.unshift({name, art, watered: null, logs: []});
+  document.getElementById('name').value='';
+  document.getElementById('art').value='';
+  save();
+}
+
+function water(i){
+  plants[i].watered = new Date().toLocaleDateString('de-DE');
+  plants[i].logs.unshift('💧 Gegossen am ' + plants[i].watered);
+  save();
+}
+
+function grow(i){
+  let cm = prompt('Wie groß ist sie jetzt? z.B. 34cm oder: neues Blatt!');
+  if(!cm) return;
+  plants[i].logs.unshift('📏 ' + cm + ' - ' + new Date().toLocaleDateString('de-DE'));
+  save();
+}
+
+function del(i){
+  if(confirm('Pflanze wirklich löschen?')){ plants.splice(i,1); save(); }
+}
+
+function render(){
+  let list = document.getElementById('list');
+  if(plants.length===0){ list.innerHTML='<p style="text-align:center;opacity:0.5">Noch keine Pflanze. Leg deine erste an 🌱</p>'; return; }
+  list.innerHTML = plants.map((p,i)=>`
+    <div class="card">
+      <h3>${p.name}</h3>
+      <small>${p.art || ''}</small><br>
+      <p style="margin-top:8px">Zuletzt gegossen: <span class="water">${p.watered || 'noch nie'}</span></p>
+      <div class="row">
+        <button class="small" onclick="water(${i})">💧 Gießen</button>
+        <button class="small" onclick="grow(${i})">📏 Wachstum</button>
+        <button class="small" onclick="del(${i})">Löschen</button>
+      </div>
+      <div class="log">${p.logs.join('<br>')}</div>
+    </div>
+  `).join('');
+}
+render();
+</script>
+</body>
+</html>
