@@ -12,10 +12,15 @@
   .wrap{max-width:700px;margin:0 auto}
   .form{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:2rem}
   input{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:none;background:#0f1a12;color:#fff}
+  select{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:none;background:#0f1a12;color:#fff}
   button{width:100%;padding:13px;border:none;border-radius:8px;background:#7ac98a;color:#000;font-weight:800;cursor:pointer;margin-top:8px}
   button.small{width:auto;padding:8px 16px;font-size:0.85rem;background:#fff}
   button.ghost{background:transparent;color:#fff;border:1px solid #444}
-  .card{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:1rem}
+  button.active{background:#7ac98a;color:#000;border-color:#7ac98a}
+  .card{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:1rem;border-left:5px solid #444}
+  .card.due{border-left-color:#ff5252}
+  .card.today{border-left-color:#ffb300}
+  .card.ok{border-left-color:#7ac98a}
   .card-top{display:flex;gap:14px;align-items:flex-start}
   .photo-box{width:110px;height:110px;min-width:110px;border-radius:12px;background:#0f1a12;overflow:hidden;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center}
   .photo-box img{width:100%;height:100%;object-fit:cover}
@@ -29,17 +34,28 @@
   .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
   .log{font-size:0.9rem;opacity:0.8;margin-top:10px;line-height:1.7}
   .log-item{cursor:pointer;padding:2px 4px;border-radius:4px;display:block}
-  .water{color:#7ac98a;font-weight:700}
+  .water{font-weight:700}
+  .water.red{color:#ff5252}
+  .water.orange{color:#ffb300}
+  .water.green{color:#7ac98a}
   .del-log{color:#ff8a8a;cursor:pointer;margin-left:6px;font-size:0.8rem}
   .settings{background:#1a2a1e;padding:1.2rem;border-radius:14px;margin-bottom:1rem;display:none}
   .settings.open{display:block}
   label{font-size:0.8rem;opacity:0.6}
+  .filter-row{display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap}
+  .badge{display:inline-block;padding:4px 10px;border-radius:20px;font-size:0.75rem;font-weight:700;margin-top:6px}
+  .badge.red{background:#ff5252;color:#fff}
+  .badge.orange{background:#ffb300;color:#000}
+  .badge.green{background:#1e3a26;color:#7ac98a}
+  .interval-edit{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .interval-edit input{width:60px;margin:0;text-align:center}
+  .interval-edit span{font-size:0.85rem;opacity:0.7}
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <!-- ===== NUR EINMAL GANZ OBEN ===== -->
+  <!-- NUR EINMAL OBEN -->
   <h1>🌱 GROW TRACKER</h1>
   <p class="sub">Deine Pflanzen. Dein Wachstum.</p>
 
@@ -57,16 +73,38 @@
   <div class="form" style="margin-top:1rem">
     <input id="name" placeholder="Name der Pflanze, z.B. Monstera Mia">
     <input id="art" placeholder="Art, z.B. Monstera Deliciosa">
+    <label>Gieß-Abstand</label>
+    <select id="interval">
+      <option value="1">Jeden Tag gießen</option>
+      <option value="2">Alle 2 Tage</option>
+      <option value="3">Alle 3 Tage</option>
+      <option value="5">Alle 5 Tage</option>
+      <option value="7" selected>Alle 7 Tage (1x pro Woche)</option>
+      <option value="10">Alle 10 Tage</option>
+      <option value="14">Alle 14 Tage</option>
+      <option value="21">Alle 21 Tage (Kaktus / Sukkulente)</option>
+      <option value="30">Alle 30 Tage</option>
+    </select>
     <button onclick="addPlant()">Pflanze hinzufügen</button>
   </div>
 
-  <!-- ===== AB HIER NUR NOCH PFLANZEN, KEIN HEADER MEHR ===== -->
-  <div id="list"></div>
+  <!-- FILTER -->
+  <div class="filter-row">
+    <button class="small ghost" id="btn-all" onclick="setFilter('all')">Alle Pflanzen</button>
+    <button class="small ghost" id="btn-due" onclick="setFilter('due')">🔴 Nur gießbedürftige</button>
+    <button class="small ghost" onclick="sortByUrgency()">Sortieren: Dringendste zuerst ↕️</button>
+  </div>
 
+  <div id="list"></div>
 </div>
 
 <script>
 let plants = JSON.parse(localStorage.getItem('grow') || '[]');
+// Alte Pflanzen ohne Intervall bekommen 7 Tage als Standard
+plants = plants.map(p => ({...p, interval: p.interval || 7, wateredISO: p.wateredISO || null}));
+
+let currentFilter = 'all';
+
 function saveLocal(){ localStorage.setItem('grow', JSON.stringify(plants)); }
 function save(){ saveLocal(); render(); syncToNextcloud(); }
 function getNC(){ return { url: localStorage.getItem('nc_url')||'', user: localStorage.getItem('nc_user')||'', pass: localStorage.getItem('nc_pass')||'' }; }
@@ -90,7 +128,7 @@ async function syncToNextcloud(){
 async function loadFromNextcloud(){
   let nc = getNC(); if(!nc.url) return alert('Bitte erst Nextcloud Daten eintragen');
   let r = await fetch(`${nc.url}/remote.php/dav/files/${nc.user}/grow.json`, { headers:{Authorization:'Basic '+btoa(nc.user+':'+nc.pass)} });
-  if(r.ok){ plants = await r.json(); saveLocal(); render(); document.getElementById('syncStatus').textContent='Aus Nextcloud geladen ✅'; }
+  if(r.ok){ plants = await r.json(); plants = plants.map(p => ({...p, interval: p.interval || 7})); saveLocal(); render(); document.getElementById('syncStatus').textContent='Aus Nextcloud geladen ✅'; }
   else alert('Keine Datei in Nextcloud gefunden');
 }
 function loadSettings(){
@@ -98,15 +136,36 @@ function loadSettings(){
   document.getElementById('nc_user').value = localStorage.getItem('nc_user')||'';
   document.getElementById('nc_pass').value = localStorage.getItem('nc_pass')||'';
 }
+
+// --- GIESS-LOGIK ---
+function getWaterStatus(p){
+  if(!p.wateredISO) return {daysLeft: -999, text:'Noch nie gegossen', cls:'red', badge:'red', badgeText:'🔴 JETZT GIESSEN', card:'due'};
+  let last = new Date(p.wateredISO);
+  let next = new Date(last); next.setDate(next.getDate() + (p.interval||7));
+  let today = new Date(); today.setHours(0,0,0,0); next.setHours(0,0,0,0);
+  let diff = Math.round((next - today) / (1000*60*60*24)); // Tage bis zum nächsten Gießen, negativ = überfällig
+  if(diff < 0) return {daysLeft: diff, text:`Überfällig seit ${Math.abs(diff)} Tag${Math.abs(diff)===1?'':'en'}!`, cls:'red', badge:'red', badgeText:`🔴 Überfällig seit ${Math.abs(diff)} Tag${Math.abs(diff)===1?'':'en'}`, card:'due'};
+  if(diff === 0) return {daysLeft: 0, text:'Heute gießen', cls:'orange', badge:'orange', badgeText:'🟡 Heute gießen', card:'today'};
+  if(diff === 1) return {daysLeft: 1, text:'Morgen gießen', cls:'orange', badge:'orange', badgeText:'🟡 Morgen gießen', card:'today'};
+  return {daysLeft: diff, text:`Noch ${diff} Tage - wieder am ${next.toLocaleDateString('de-DE')}`, cls:'green', badge:'green', badgeText:`🟢 In ${diff} Tagen`, card:'ok'};
+}
+
 function addPlant(){
   let name = document.getElementById('name').value.trim();
   let art = document.getElementById('art').value.trim();
+  let interval = parseInt(document.getElementById('interval').value);
   if(!name) return alert('Gib bitte einen Namen ein');
-  plants.unshift({name, art, watered:null, photo:null, logs:[]});
+  plants.unshift({name, art, interval, watered:null, wateredISO:null, photo:null, logs:[]});
   document.getElementById('name').value=''; document.getElementById('art').value='';
   save();
 }
-function water(i){ plants[i].watered = new Date().toLocaleDateString('de-DE'); save(); }
+function water(i){
+  let now = new Date();
+  plants[i].watered = now.toLocaleDateString('de-DE');
+  plants[i].wateredISO = now.toISOString();
+  plants[i].logs.unshift('💧 Gegossen - ' + now.toLocaleDateString('de-DE'));
+  save();
+}
 function grow(i){
   let cm = prompt('Wie groß ist sie jetzt? z.B. 34cm oder: neues Blatt!');
   if(!cm) return;
@@ -114,6 +173,20 @@ function grow(i){
   save();
 }
 function del(i){ if(confirm('Pflanze wirklich löschen?')){ plants.splice(i,1); save(); } }
+function changeInterval(i, val){
+  plants[i].interval = parseInt(val);
+  save();
+}
+function setFilter(f){
+  currentFilter = f;
+  document.getElementById('btn-all').classList.toggle('active', f==='all');
+  document.getElementById('btn-due').classList.toggle('active', f==='due');
+  render();
+}
+function sortByUrgency(){
+  plants.sort((a,b) => getWaterStatus(a).daysLeft - getWaterStatus(b).daysLeft);
+  save();
+}
 function editField(i, field, el){
   let input = document.createElement('input');
   input.className = 'edit-input' + (field==='art' ? ' edit-input-small' : '');
@@ -143,10 +216,20 @@ function removePhoto(i, e){ e.stopPropagation(); if(confirm('Foto löschen?')){ 
 
 function render(){
   let list = document.getElementById('list');
+  let shown = plants.map((p, idx) => ({p, idx}));
+  if(currentFilter === 'due'){
+    shown = shown.filter(({p}) => getWaterStatus(p).daysLeft <= 0);
+  }
+  // Immer dringendste oben anzeigen
+  shown.sort((a,b) => getWaterStatus(a.p).daysLeft - getWaterStatus(b.p).daysLeft);
+
   if(plants.length===0){ list.innerHTML='<p style="text-align:center;opacity:0.5">Noch keine Pflanze. Leg deine erste an 🌱</p>'; return; }
-  // WICHTIG: Hier wird NUR #list neu geschrieben, der Header oben bleibt unberührt
-  list.innerHTML = plants.map((p,i)=>`
-    <div class="card">
+  if(shown.length===0){ list.innerHTML='<p style="text-align:center;opacity:0.6;padding:2rem">🎉 Alle gegossen! Keine Pflanze muss heute gegossen werden.</p>'; return; }
+
+  list.innerHTML = shown.map(({p, idx:i})=>{
+    let s = getWaterStatus(p);
+    return `
+    <div class="card ${s.card}">
       <div class="card-top">
         <div class="photo-box" onclick="document.getElementById('file-${i}').click()">
           ${p.photo ? `<img src="${p.photo}"><div class="photo-del" onclick="removePhoto(${i},event)">✕</div>` : `<span>📷<br>Foto<br>hinzufügen</span>`}
@@ -156,7 +239,14 @@ function render(){
           <h3 onclick="editField(${i},'name',this)">${p.name} ✏️</h3>
           <small onclick="editField(${i},'art',this)">${p.art || 'Art hinzufügen...'}</small>
           <div class="hint">Zum Ändern auf Name / Art / Foto tippen</div>
-          <p style="margin-top:8px">Zuletzt gegossen: <span class="water">${p.watered || 'noch nie'}</span></p>
+          <span class="badge ${s.badge}">${s.badgeText}</span>
+          <p style="margin-top:8px">Zuletzt gegossen: <span class="water ${s.cls}">${p.watered || 'noch nie'}</span></p>
+          <p style="font-size:0.85rem;opacity:0.8">${s.text}</p>
+          <div class="interval-edit">
+            <span>Alle</span>
+            <input type="number" min="1" max="90" value="${p.interval||7}" onchange="changeInterval(${i}, this.value)">
+            <span>Tage gießen</span>
+          </div>
         </div>
       </div>
       <div class="row">
@@ -167,9 +257,10 @@ function render(){
       </div>
       <div class="log">${p.logs.map((l,j)=>`<span class="log-item" onclick="editLog(${i},${j},this)">${l} <span class="del-log" onclick="delLog(${i},${j},event)">✕</span></span>`).join('')}</div>
     </div>
-  `).join('');
+  `}).join('');
 }
 loadSettings();
+setFilter('all');
 render();
 </script>
 </body>
