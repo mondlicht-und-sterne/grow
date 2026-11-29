@@ -38,6 +38,181 @@
 </head>
 <body>
 <div class="wrap">
+
+  <!-- HEADER - STEHT NUR HIER EINMAL, WIRD NIE NEU GERENDERT -->
+  <h1>🌱 GROW TRACKER</h1>
+  <p class="sub">Deine Pflanzen. Dein Wachstum.</p>
+
+  <button class="ghost" onclick="document.getElementById('settings').classList.toggle('open')">⚙️ Einstellungen / Sync</button>
+  <div class="settings" id="settings">
+    <p style="font-size:0.85rem;opacity:0.7;margin-bottom:10px">Optional: Eigene Nextcloud für Sync. Leer lassen = nur lokal.</p>
+    <label>Nextcloud URL</label><input id="nc_url" placeholder="https://cloud.deine-domain.de">
+    <label>Benutzer</label><input id="nc_user" placeholder="dein-user">
+    <label>App-Passwort</label><input id="nc_pass" type="password" placeholder="xxxx-xxxx-xxxx">
+    <button onclick="saveSettings()">Speichern & Syncen</button>
+    <button class="ghost" onclick="loadFromNextcloud()">Aus Nextcloud laden</button>
+    <p id="syncStatus" style="font-size:0.8rem;opacity:0.6;margin-top:8px"></p>
+  </div>
+
+  <div class="form" style="margin-top:1rem">
+    <input id="name" placeholder="Name der Pflanze, z.B. Monstera Mia">
+    <input id="art" placeholder="Art, z.B. Monstera Deliciosa">
+    <button onclick="addPlant()">Pflanze hinzufügen</button>
+  </div>
+
+  <!-- HIER KOMMEN NUR DIE PFLANZEN REIN, KEIN HEADER MEHR -->
+  <div id="list"></div>
+</div>
+
+<script>
+let plants = JSON.parse(localStorage.getItem('grow') || '[]');
+function saveLocal(){ localStorage.setItem('grow', JSON.stringify(plants)); }
+function save(){ saveLocal(); render(); syncToNextcloud(); }
+
+function getNC(){ return { url: localStorage.getItem('nc_url')||'', user: localStorage.getItem('nc_user')||'', pass: localStorage.getItem('nc_pass')||'' }; }
+function saveSettings(){
+  localStorage.setItem('nc_url', document.getElementById('nc_url').value.trim());
+  localStorage.setItem('nc_user', document.getElementById('nc_user').value.trim());
+  localStorage.setItem('nc_pass', document.getElementById('nc_pass').value);
+  document.getElementById('syncStatus').textContent = 'Gespeichert';
+  syncToNextcloud();
+}
+async function syncToNextcloud(){
+  let nc = getNC(); if(!nc.url || !nc.user || !nc.pass) return;
+  try{
+    await fetch(`${nc.url}/remote.php/dav/files/${nc.user}/grow.json`, {
+      method:'PUT', headers:{Authorization:'Basic '+btoa(nc.user+':'+nc.pass), 'Content-Type':'application/json'},
+      body: JSON.stringify(plants)
+    });
+    document.getElementById('syncStatus').textContent = 'In Nextcloud gespeichert ✅';
+  }catch(e){}
+}
+async function loadFromNextcloud(){
+  let nc = getNC(); if(!nc.url) return alert('Bitte erst Nextcloud Daten eintragen');
+  let r = await fetch(`${nc.url}/remote.php/dav/files/${nc.user}/grow.json`, { headers:{Authorization:'Basic '+btoa(nc.user+':'+nc.pass)} });
+  if(r.ok){ plants = await r.json(); saveLocal(); render(); document.getElementById('syncStatus').textContent='Aus Nextcloud geladen ✅'; }
+  else alert('Keine Datei in Nextcloud gefunden');
+}
+function loadSettings(){
+  document.getElementById('nc_url').value = localStorage.getItem('nc_url')||'';
+  document.getElementById('nc_user').value = localStorage.getItem('nc_user')||'';
+  document.getElementById('nc_pass').value = localStorage.getItem('nc_pass')||'';
+}
+function addPlant(){
+  let name = document.getElementById('name').value.trim();
+  let art = document.getElementById('art').value.trim();
+  if(!name) return alert('Gib bitte einen Namen ein');
+  plants.unshift({name, art, watered:null, photo:null, logs:[]});
+  document.getElementById('name').value=''; document.getElementById('art').value='';
+  save();
+}
+function water(i){ plants[i].watered = new Date().toLocaleDateString('de-DE'); save(); }
+function grow(i){
+  let cm = prompt('Wie groß ist sie jetzt? z.B. 34cm oder: neues Blatt!');
+  if(!cm) return;
+  plants[i].logs.unshift('📏 ' + cm + ' - ' + new Date().toLocaleDateString('de-DE'));
+  save();
+}
+function del(i){ if(confirm('Pflanze wirklich löschen?')){ plants.splice(i,1); save(); } }
+function editField(i, field, el){
+  let input = document.createElement('input');
+  input.className = 'edit-input' + (field==='art' ? ' edit-input-small' : '');
+  input.value = plants[i][field] || '';
+  el.replaceWith(input); input.focus(); input.select();
+  function finish(){ let v = input.value.trim(); if(v) plants[i][field]=v; save(); }
+  input.onblur = finish;
+  input.onkeydown = (e)=>{ if(e.key==='Enter') input.blur(); if(e.key==='Escape') render(); };
+}
+function editLog(i, j, el){
+  let input = document.createElement('input');
+  input.className = 'edit-input edit-input-small';
+  input.value = plants[i].logs[j];
+  el.replaceWith(input); input.focus(); input.select();
+  function finish(){ let v = input.value.trim(); if(v) plants[i].logs[j]=v; else plants[i].logs.splice(j,1); save(); }
+  input.onblur = finish;
+  input.onkeydown = (e)=>{ if(e.key==='Enter') input.blur(); if(e.key==='Escape') render(); };
+}
+function delLog(i, j, e){ e.stopPropagation(); if(confirm('Eintrag löschen?')){ plants[i].logs.splice(j,1); save(); } }
+function changePhoto(i, input){
+  let file = input.files[0]; if(!file) return;
+  let reader = new FileReader();
+  reader.onload = function(e){ plants[i].photo = e.target.result; save(); };
+  reader.readAsDataURL(file);
+}
+function removePhoto(i, e){ e.stopPropagation(); if(confirm('Foto löschen?')){ plants[i].photo=null; save(); } }
+
+function render(){
+  let list = document.getElementById('list');
+  if(plants.length===0){ list.innerHTML='<p style="text-align:center;opacity:0.5">Noch keine Pflanze. Leg deine erste an 🌱</p>'; return; }
+  // Hier ist KEIN Header mehr drin - nur die Karten
+  list.innerHTML = plants.map((p,i)=>`
+    <div class="card">
+      <div class="card-top">
+        <div class="photo-box" onclick="document.getElementById('file-${i}').click()">
+          ${p.photo ? `<img src="${p.photo}"><div class="photo-del" onclick="removePhoto(${i},event)">✕</div>` : `<span>📷<br>Foto<br>hinzufügen</span>`}
+          <input type="file" id="file-${i}" accept="image/*" capture="environment" style="display:none" onchange="changePhoto(${i},this)">
+        </div>
+        <div style="flex:1">
+          <h3 onclick="editField(${i},'name',this)">${p.name} ✏️</h3>
+          <small onclick="editField(${i},'art',this)">${p.art || 'Art hinzufügen...'}</small>
+          <div class="hint">Zum Ändern auf Name / Art / Foto tippen</div>
+          <p style="margin-top:8px">Zuletzt gegossen: <span class="water">${p.watered || 'noch nie'}</span></p>
+        </div>
+      </div>
+      <div class="row">
+        <button class="small" onclick="water(${i})">💧 Gießen</button>
+        <button class="small" onclick="grow(${i})">📏 Wachstum</button>
+        <button class="small" onclick="document.getElementById('file-${i}').click()">📷 Foto</button>
+        <button class="small" onclick="del(${i})">Löschen</button>
+      </div>
+      <div class="log">${p.logs.map((l,j)=>`<span class="log-item" onclick="editLog(${i},${j},this)">${l} <span class="del-log" onclick="delLog(${i},${j},event)">✕</span></span>`).join('')}</div>
+    </div>
+  `).join('');
+}
+loadSettings();
+render();
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grow Tracker</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:system-ui,Arial,sans-serif;background:#0f1a12;color:#fff;padding:2rem 1rem}
+  h1{font-size:2rem;letter-spacing:0.1em;text-align:center}
+  p.sub{text-align:center;opacity:0.6;margin-bottom:2rem}
+  .wrap{max-width:700px;margin:0 auto}
+  .form{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:2rem}
+  input{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:none;background:#0f1a12;color:#fff}
+  button{width:100%;padding:13px;border:none;border-radius:8px;background:#7ac98a;color:#000;font-weight:800;cursor:pointer;margin-top:8px}
+  button.small{width:auto;padding:8px 16px;font-size:0.85rem;background:#fff}
+  button.ghost{background:transparent;color:#fff;border:1px solid #444}
+  .card{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:1rem}
+  .card-top{display:flex;gap:14px;align-items:flex-start}
+  .photo-box{width:110px;height:110px;min-width:110px;border-radius:12px;background:#0f1a12;overflow:hidden;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center}
+  .photo-box img{width:100%;height:100%;object-fit:cover}
+  .photo-box span{font-size:0.75rem;opacity:0.6;padding:8px}
+  .photo-del{position:absolute;top:4px;right:6px;background:rgba(0,0,0,0.7);color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:12px}
+  .card h3{font-size:1.3rem;cursor:pointer}
+  .card small{opacity:0.6;cursor:pointer;display:block;margin-top:2px}
+  .edit-input{width:100%;padding:8px;border-radius:6px;border:1px solid #7ac98a;background:#0f1a12;color:#fff;font-size:1.1rem;font-weight:700}
+  .edit-input-small{font-size:0.9rem;font-weight:400}
+  .hint{font-size:0.75rem;opacity:0.4;margin-top:2px}
+  .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .log{font-size:0.9rem;opacity:0.8;margin-top:10px;line-height:1.7}
+  .log-item{cursor:pointer;padding:2px 4px;border-radius:4px;display:block}
+  .water{color:#7ac98a;font-weight:700}
+  .del-log{color:#ff8a8a;cursor:pointer;margin-left:6px;font-size:0.8rem}
+  .settings{background:#1a2a1e;padding:1.2rem;border-radius:14px;margin-bottom:1rem;display:none}
+  .settings.open{display:block}
+  label{font-size:0.8rem;opacity:0.6}
+</style>
+</head>
+<body>
+<div class="wrap">
   <h1>🌱 GROW TRACKER</h1>
   <p class="sub">Deine Pflanzen. Dein Wachstum.</p>
 
