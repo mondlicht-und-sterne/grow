@@ -11,15 +11,23 @@
   p.sub{text-align:center;opacity:0.6;margin-bottom:2rem}
   .wrap{max-width:700px;margin:0 auto}
   .form{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:2rem}
-  input,select{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:none;background:#0f1a12;color:#fff}
+  input{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:none;background:#0f1a12;color:#fff}
   button{width:100%;padding:13px;border:none;border-radius:8px;background:#7ac98a;color:#000;font-weight:800;cursor:pointer;margin-top:8px}
   button.small{width:auto;padding:8px 16px;font-size:0.85rem;background:#fff}
   .card{background:#1a2a1e;padding:1.5rem;border-radius:14px;margin-bottom:1rem}
-  .card h3{font-size:1.3rem}
-  .card small{opacity:0.6}
+  .card h3{font-size:1.3rem;cursor:pointer}
+  .card h3:hover{opacity:0.7}
+  .card small{opacity:0.6;cursor:pointer;display:block;margin-top:2px}
+  .card small:hover{opacity:1}
+  .edit-input{width:100%;padding:8px;border-radius:6px;border:1px solid #7ac98a;background:#0f1a12;color:#fff;font-size:1.1rem;font-weight:700}
+  .edit-input-small{font-size:0.9rem;font-weight:400}
+  .hint{font-size:0.75rem;opacity:0.4;margin-top:2px}
   .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-  .log{font-size:0.9rem;opacity:0.8;margin-top:10px;line-height:1.5}
+  .log{font-size:0.9rem;opacity:0.8;margin-top:10px;line-height:1.7}
+  .log-item{cursor:pointer;padding:2px 4px;border-radius:4px;display:block}
+  .log-item:hover{background:#2a3a2e;opacity:1}
   .water{color:#7ac98a;font-weight:700}
+  .del-log{color:#ff8a8a;cursor:pointer;margin-left:6px;font-size:0.8rem}
 </style>
 </head>
 <body>
@@ -51,9 +59,9 @@ function addPlant(){
   save();
 }
 
+// NUR Datum aktualisieren, kein Eintrag mehr im Verlauf
 function water(i){
   plants[i].watered = new Date().toLocaleDateString('de-DE');
-  plants[i].logs.unshift('💧 Gegossen am ' + plants[i].watered);
   save();
 }
 
@@ -68,20 +76,59 @@ function del(i){
   if(confirm('Pflanze wirklich löschen?')){ plants.splice(i,1); save(); }
 }
 
+function editField(i, field, el){
+  let input = document.createElement('input');
+  input.className = 'edit-input' + (field==='art' ? ' edit-input-small' : '');
+  input.value = plants[i][field] || '';
+  el.replaceWith(input);
+  input.focus(); input.select();
+  function finish(){
+    let v = input.value.trim();
+    if(v) plants[i][field] = v;
+    save();
+  }
+  input.onblur = finish;
+  input.onkeydown = (e)=>{ if(e.key==='Enter') input.blur(); if(e.key==='Escape') save(); };
+}
+
+function editLog(i, j, el){
+  let input = document.createElement('input');
+  input.className = 'edit-input edit-input-small';
+  input.value = plants[i].logs[j];
+  el.replaceWith(input);
+  input.focus(); input.select();
+  function finish(){
+    let v = input.value.trim();
+    if(v) plants[i].logs[j] = v;
+    else plants[i].logs.splice(j,1);
+    save();
+  }
+  input.onblur = finish;
+  input.onkeydown = (e)=>{ if(e.key==='Enter') input.blur(); if(e.key==='Escape') save(); };
+}
+
+function delLog(i, j, e){
+  e.stopPropagation();
+  if(confirm('Eintrag löschen?')){ plants[i].logs.splice(j,1); save(); }
+}
+
 function render(){
   let list = document.getElementById('list');
   if(plants.length===0){ list.innerHTML='<p style="text-align:center;opacity:0.5">Noch keine Pflanze. Leg deine erste an 🌱</p>'; return; }
   list.innerHTML = plants.map((p,i)=>`
     <div class="card">
-      <h3>${p.name}</h3>
-      <small>${p.art || ''}</small><br>
+      <h3 onclick="editField(${i},'name',this)">${p.name} ✏️</h3>
+      <small onclick="editField(${i},'art',this)">${p.art || 'Art hinzufügen...'}</small>
+      <div class="hint">Zum Ändern einfach auf Name / Art tippen</div>
       <p style="margin-top:8px">Zuletzt gegossen: <span class="water">${p.watered || 'noch nie'}</span></p>
       <div class="row">
         <button class="small" onclick="water(${i})">💧 Gießen</button>
         <button class="small" onclick="grow(${i})">📏 Wachstum</button>
         <button class="small" onclick="del(${i})">Löschen</button>
       </div>
-      <div class="log">${p.logs.join('<br>')}</div>
+      <div class="log">
+        ${p.logs.map((l,j)=>`<span class="log-item" onclick="editLog(${i},${j},this)">${l} <span class="del-log" onclick="delLog(${i},${j},event)">✕</span></span>`).join('')}
+      </div>
     </div>
   `).join('');
 }
